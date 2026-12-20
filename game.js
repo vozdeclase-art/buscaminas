@@ -34,6 +34,7 @@
   };
 
   const cellEls = [];
+  let contextMenuGuardUntil = 0;
 
   const dom = {};
 
@@ -927,6 +928,7 @@
       updateFocusRing();
 
       if (event.pointerType === 'touch') {
+        contextMenuGuardUntil = Date.now() + 900;
         state.press = {
           index,
           x: event.clientX,
@@ -976,6 +978,7 @@
       const target = event.target.closest('.cell');
       if (!target) return;
       event.preventDefault();
+      if (Date.now() < contextMenuGuardUntil) return;
       toggleFlag(Number(target.dataset.index));
     });
 
