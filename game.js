@@ -517,7 +517,14 @@
       }
     }
 
-    newly.forEach((index) => renderCell(index));
+    newly.forEach((index) => {
+      renderCell(index);
+      const el = cellEls[index];
+      if (el) {
+        el.classList.add('revealing');
+        window.setTimeout(() => el.classList.remove('revealing'), 220);
+      }
+    });
     checkWin();
   }
 
@@ -564,6 +571,11 @@
     state.flagCount += cell.flagged ? 1 : -1;
     updateMineCount();
     renderCell(index);
+    const el = cellEls[index];
+    if (el) {
+      el.classList.add('flagging');
+      window.setTimeout(() => el.classList.remove('flagging'), 240);
+    }
     playSound('flag');
   }
 
