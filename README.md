@@ -4,9 +4,7 @@ Un buscaminas online con tablero 3D, primera jugada segura y récords locales. S
 
 ## Jugá
 
-Después de publicar en GitHub Pages, el sitio queda en:
-
-`https://vozdeclase-art.github.io/buscaminas/`
+Jugá online: https://vozdeclase-art.github.io/buscaminas/
 
 ## Correr local
 
