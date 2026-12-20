@@ -494,7 +494,7 @@ a {
 }
 
 .mini-cell.revealed.mine {
-  color: #0b0f16;
+  color: #ffd166;
 }
 
 .mini-cell.flagged {
@@ -957,7 +957,7 @@ a {
   display: none;
 }
 
-.cell.revealed .inner {
+.cell.revealing .inner {
   animation: cell-pop 0.18s ease-out;
 }
 
@@ -966,7 +966,7 @@ a {
   to { transform: scale(1); opacity: 1; }
 }
 
-.cell.flagged .inner {
+.cell.flagging .inner {
   animation: flag-drop 0.22s ease-out;
 }
 
