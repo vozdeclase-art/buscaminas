@@ -8,10 +8,10 @@
   };
 
   const STORAGE = {
-    sound: 'buscaminas.sound',
     bests: 'buscaminas.bests',
-    stats: 'buscaminas.stats',
   };
+
+  const LONG_PRESS_MS = 380;
 
   const state = {
     diff: 'easy',
@@ -35,7 +35,6 @@
 
   const cellEls = [];
   let contextMenuGuardUntil = 0;
-
   const dom = {};
 
   function $(id) {
@@ -55,53 +54,8 @@
     try {
       localStorage.setItem(key, value);
     } catch (error) {
-      /* El juego sigue funcionando sin almacenamiento. */
+      /* Sin almacenamiento local la partida sigue jugándose. */
     }
-  }
-
-  function storageRemove(key) {
-    try {
-      localStorage.removeItem(key);
-    } catch (error) {
-      /* Ignorado. */
-    }
-  }
-
-  function shuffle(items) {
-    for (let i = items.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [items[i], items[j]] = [items[j], items[i]];
-    }
-    return items;
-  }
-
-  function neighbors(index) {
-    const r = Math.floor(index / state.cols);
-    const c = index % state.cols;
-    const result = [];
-    for (let dr = -1; dr <= 1; dr += 1) {
-      for (let dc = -1; dc <= 1; dc += 1) {
-        if (dr === 0 && dc === 0) continue;
-        const rr = r + dr;
-        const cc = c + dc;
-        if (rr >= 0 && rr < state.rows && cc >= 0 && cc < state.cols) {
-          result.push(rr * state.cols + cc);
-        }
-      }
-    }
-    return result;
-  }
-
-  function configKey() {
-    if (state.diff === 'custom') {
-      return `custom:${state.custom.rows}x${state.custom.cols}:${state.custom.mines}`;
-    }
-    return state.diff;
-  }
-
-  function currentConfig() {
-    if (state.diff === 'custom' && state.custom) return state.custom;
-    return DIFFICULTIES[state.diff];
   }
 
   function loadBests() {
@@ -134,20 +88,36 @@
     return isRecord;
   }
 
-  function loadStats() {
-    try {
-      const raw = JSON.parse(storageGet(STORAGE.stats, '{}') || '{}');
-      return {
-        games: Math.max(0, Number(raw.games) || 0),
-        wins: Math.max(0, Number(raw.wins) || 0),
-      };
-    } catch (error) {
-      return { games: 0, wins: 0 };
+  function configKey() {
+    if (state.diff === 'custom') {
+      return `custom:${state.custom.rows}x${state.custom.cols}:${state.custom.mines}`;
     }
+    return state.diff;
   }
 
-  function saveStats(stats) {
-    storageSet(STORAGE.stats, JSON.stringify(stats));
+  function shuffle(items) {
+    for (let i = items.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [items[i], items[j]] = [items[j], items[i]];
+    }
+    return items;
+  }
+
+  function neighbors(index) {
+    const row = Math.floor(index / state.cols);
+    const col = index % state.cols;
+    const result = [];
+    for (let dr = -1; dr <= 1; dr += 1) {
+      for (let dc = -1; dc <= 1; dc += 1) {
+        if (dr === 0 && dc === 0) continue;
+        const rr = row + dr;
+        const cc = col + dc;
+        if (rr >= 0 && rr < state.rows && cc >= 0 && cc < state.cols) {
+          result.push(rr * state.cols + cc);
+        }
+      }
+    }
+    return result;
   }
 
   function formatTime(seconds) {
@@ -202,19 +172,19 @@
   function updateFocusRing() {
     cellEls.forEach((el, i) => el.classList.toggle('focused', i === state.focusIndex));
     if (cellEls[state.focusIndex]) {
-      board.setAttribute('aria-activedescendant', `cell-${state.focusIndex}`);
+      dom.board.setAttribute('aria-activedescendant', `cell-${state.focusIndex}`);
     }
   }
 
   function buildBoard() {
-    board.textContent = '';
+    dom.board.textContent = '';
     cellEls.length = 0;
 
-    board.dataset.diff = state.diff === 'custom' ? 'custom' : state.diff;
-    board.style.setProperty('--cols', String(state.cols));
-    board.setAttribute('aria-rowcount', String(state.rows));
-    board.setAttribute('aria-colcount', String(state.cols));
-    board.setAttribute('aria-label', `Tablero ${state.rows} por ${state.cols}, ${state.mines} minas`);
+    dom.board.dataset.diff = state.diff === 'custom' ? 'custom' : state.diff;
+    dom.board.style.setProperty('--cols', String(state.cols));
+    dom.board.setAttribute('aria-rowcount', String(state.rows));
+    dom.board.setAttribute('aria-colcount', String(state.cols));
+    dom.board.setAttribute('aria-label', `Tablero ${state.rows} por ${state.cols}, ${state.mines} minas`);
 
     const fragment = document.createDocumentFragment();
 
@@ -230,6 +200,7 @@
         cell.id = `cell-${index}`;
         cell.dataset.index = String(index);
         cell.setAttribute('role', 'gridcell');
+        cell.setAttribute('aria-rowindex', String(row + 1));
         cell.setAttribute('aria-colindex', String(col + 1));
 
         const inner = document.createElement('span');
@@ -245,10 +216,15 @@
         mine.setAttribute('aria-hidden', 'true');
         mine.innerHTML = '<use href="#i-mine"></use>';
 
+        const explosion = document.createElement('svg');
+        explosion.className = 'icon explosion';
+        explosion.setAttribute('aria-hidden', 'true');
+        explosion.innerHTML = '<use href="#i-explosion"></use>';
+
         const num = document.createElement('span');
         num.className = 'num';
 
-        inner.append(flag, mine, num);
+        inner.append(flag, mine, explosion, num);
         cell.append(inner);
         rowEl.append(cell);
         cellEls[index] = cell;
@@ -257,7 +233,7 @@
       fragment.append(rowEl);
     }
 
-    board.append(fragment);
+    dom.board.append(fragment);
     state.focusIndex = 0;
     updateFocusRing();
   }
@@ -283,7 +259,6 @@
       if (!safe.has(i)) candidates.push(i);
     }
 
-    // Configuraciones válidas siempre dejan al menos una mina fuera del 3x3 inicial.
     if (candidates.length < state.mines) {
       safe.clear();
       safe.add(safeIndex);
@@ -332,30 +307,8 @@
     dom.mineCount.textContent = formatCounter(state.mines - state.flagCount);
   }
 
-  function updatePanelBest() {
-    const best = getBest(configKey());
-    dom.panelBest.textContent = best ? formatTime(best) : '—';
-  }
-
-  function updateDiffUI() {
-    document.querySelectorAll('.diff-btn').forEach((button) => {
-      button.classList.toggle('is-active', button.dataset.diff === state.diff && state.diff !== 'custom');
-    });
-  }
-
-  function updateHint() {
-    if (state.over) return;
-    if (!state.started) {
-      dom.hint.textContent = state.diff === 'custom'
-        ? 'Partida personalizada. La primera jugada es segura.'
-        : 'Tocá una casilla para empezar. La primera jugada es segura.';
-      return;
-    }
-    if (state.mode === 'flag') {
-      dom.hint.textContent = 'Modo Bandera activo: tocá una casilla sin abrir para marcar.';
-      return;
-    }
-    dom.hint.textContent = 'Clic para abrir · clic derecho o modo Bandera para marcar. Si un número tiene sus banderas, clic en él para desdoblar.';
+  function setFace(face) {
+    dom.faceBtn.dataset.state = face;
   }
 
   function setMode(mode) {
@@ -364,136 +317,86 @@
     dom.modeFlag.classList.toggle('is-active', mode === 'flag');
     dom.modeReveal.setAttribute('aria-pressed', String(mode === 'reveal'));
     dom.modeFlag.setAttribute('aria-pressed', String(mode === 'flag'));
-    updateHint();
   }
 
-  function setFace(stateName) {
-    dom.faceBtn.dataset.state = stateName;
+  function updateMenuState() {
+    document.querySelectorAll('.menu-item[data-diff]').forEach((button) => {
+      button.classList.toggle('is-active', button.dataset.diff === state.diff && state.diff !== 'custom');
+    });
+    dom.menuCustom.classList.toggle('is-active', state.diff === 'custom');
   }
 
-  function showResult(type, title, text, badge) {
-    dom.result.className = `result ${type}`;
-    dom.resultBadge.textContent = badge;
-    dom.resultTitle.textContent = title;
-    dom.resultText.textContent = text;
-    dom.result.hidden = false;
-    dom.hint.textContent = 'Jugada terminada. Podés empezar otra vez con “Nueva” o “Jugar otra vez”.';
+  function closeMenus() {
+    dom.gameMenu.hidden = true;
+    dom.helpMenu.hidden = true;
+    dom.gameMenuBtn.setAttribute('aria-expanded', 'false');
+    dom.helpMenuBtn.setAttribute('aria-expanded', 'false');
   }
 
-  function hideResult() {
-    dom.result.hidden = true;
-    dom.result.className = 'result';
+  function openMenu(which) {
+    closeMenus();
+    const dropdown = which === 'game' ? dom.gameMenu : dom.helpMenu;
+    const button = which === 'game' ? dom.gameMenuBtn : dom.helpMenuBtn;
+    dropdown.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
   }
 
-  function recordEnd(won) {
-    const stats = loadStats();
-    stats.games += 1;
-    if (won) stats.wins += 1;
-    saveStats(stats);
+  function toggleMenu(which) {
+    const dropdown = which === 'game' ? dom.gameMenu : dom.helpMenu;
+    const willOpen = dropdown.hidden;
+    closeMenus();
+    if (willOpen) openMenu(which);
   }
 
-  function updateStats() {
-    const stats = loadStats();
-    const bests = loadBests();
-    const values = Object.values(bests).filter((value) => Number.isFinite(Number(value)) && Number(value) >= 0);
-    const best = values.length ? Math.min(...values.map(Number)) : null;
-    const rate = stats.games > 0 ? Math.round((stats.wins / stats.games) * 100) : 0;
-
-    dom.stats.innerHTML = `
-      <div class="stat"><span>Partidas</span><strong>${stats.games}</strong></div>
-      <div class="stat"><span>Victorias</span><strong>${stats.wins}</strong></div>
-      <div class="stat"><span>Tasa</span><strong>${rate}%</strong></div>
-      <div class="stat"><span>Mejor</span><strong>${best === null ? '—' : formatTime(best)}</strong></div>
-    `;
+  function openDialog(dialog) {
+    if (dialog.open) return;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
   }
 
-  function updateRecords() {
-    const bests = loadBests();
-    const current = configKey();
+  function closeDialog(dialog) {
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
+  }
+
+  function setLive(message) {
+    dom.live.textContent = message;
+  }
+
+  function renderBestList() {
     const rows = ['easy', 'medium', 'expert'].map((key) => {
       const config = DIFFICULTIES[key];
       const best = getBest(key);
-      const isCurrent = key === current;
-      return `<div class="record-row${isCurrent && best !== null ? ' is-best' : ''}">
+      return `<div class="best-row">
         <span>${config.label} · ${config.rows}×${config.cols}</span>
         <strong>${best === null ? '—' : formatTime(best)}</strong>
       </div>`;
     }).join('');
 
-    let customHtml = '';
+    let custom = '';
     if (state.diff === 'custom' && state.custom) {
-      const best = getBest(current);
-      customHtml = `<div class="record-row${best !== null ? ' is-best' : ''}">
-        <span>Personalizado · ${state.custom.rows}×${state.custom.cols} · ${state.custom.mines}</span>
+      const best = getBest(configKey());
+      custom = `<div class="best-row">
+        <span>Personalizada · ${state.custom.rows}×${state.custom.cols} · ${state.custom.mines}</span>
         <strong>${best === null ? '—' : formatTime(best)}</strong>
       </div>`;
     }
 
-    dom.records.innerHTML = rows + customHtml;
+    dom.bestList.innerHTML = rows + custom;
   }
 
-  function checkWin() {
-    if (state.over) return;
-    if (state.revealedCount === state.rows * state.cols - state.mines) {
-      finishWin();
-    }
+  function showCustomError(message) {
+    dom.customError.textContent = message;
+    dom.customError.hidden = false;
   }
 
-  function finishWin() {
-    state.over = true;
-    state.won = true;
-    const seconds = state.started
-      ? Math.min(999, Math.floor((Date.now() - state.startedAt) / 1000))
-      : state.elapsed;
-    stopTimer();
-    state.elapsed = seconds;
-
-    state.grid.forEach((cell) => {
-      if (cell.mine && !cell.flagged) cell.flagged = true;
-    });
-    state.flagCount = 0;
-    updateMineCount();
-    renderAll();
-
-    const isRecord = saveBest(seconds);
-    recordEnd(true);
-    updateStats();
-    updateRecords();
-    updatePanelBest();
-    setFace('win');
-    showResult(
-      'win',
-      '¡Ganaste!',
-      `${formatTime(seconds)}. ${isRecord ? 'Nuevo récord.' : `Récord: ${formatTime(getBest(configKey()) ?? seconds)}.`}`,
-      '✓'
-    );
-    playSound('win');
-    confettiBurst();
-  }
-
-  function lose(explodedIndex) {
-    if (state.over) return;
-    state.over = true;
-    state.won = false;
-    stopTimer();
-
-    state.grid[explodedIndex].exploded = true;
-    state.grid.forEach((cell) => {
-      if (cell.mine && !cell.flagged) cell.revealed = true;
-      if (!cell.mine && cell.flagged) cell.wrongFlag = true;
-    });
-    renderAll();
-
-    recordEnd(false);
-    updateStats();
-    updatePanelBest();
-    setFace('dead');
-    showResult('lose', '¡Boom!', 'Abriste una mina. Revisá el tablero y probá otra vez.', '✕');
-    playSound('explode');
-
-    board.classList.remove('shake');
-    void board.offsetWidth;
-    board.classList.add('shake');
+  function openCustom() {
+    dom.customRows.value = '12';
+    dom.customCols.value = '12';
+    dom.customMines.value = '24';
+    dom.customError.hidden = true;
+    openDialog(dom.customDialog);
+    dom.customRows.focus();
   }
 
   function revealFlood(startIndex) {
@@ -512,21 +415,13 @@
       if (cell.adjacent === 0) {
         neighbors(index).forEach((n) => {
           const next = state.grid[n];
-          // Solo se expande por ceros: los números quedan tapados hasta que se abren.
           if (!next.revealed && !next.flagged && next.adjacent === 0) stack.push(n);
         });
       }
     }
 
-    newly.forEach((index) => {
-      renderCell(index);
-      const el = cellEls[index];
-      if (el) {
-        el.classList.add('revealing');
-        window.setTimeout(() => el.classList.remove('revealing'), 220);
-      }
-    });
-    checkWin();
+    newly.forEach((index) => renderCell(index));
+    if (state.revealedCount === state.rows * state.cols - state.mines) finishWin();
   }
 
   function chord(index) {
@@ -535,16 +430,7 @@
 
     const adjacent = neighbors(index);
     const flags = adjacent.filter((n) => state.grid[n].flagged).length;
-    if (flags !== cell.adjacent) {
-      const el = cellEls[index];
-      if (el) {
-        el.animate(
-          [{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }],
-          { duration: 180, easing: 'ease-in-out' }
-        );
-      }
-      return;
-    }
+    if (flags !== cell.adjacent) return;
 
     const toReveal = adjacent.filter((n) => !state.grid[n].revealed && !state.grid[n].flagged);
     const mine = toReveal.find((n) => state.grid[n].mine);
@@ -556,28 +442,17 @@
     toReveal.forEach((n) => {
       if (!state.grid[n].revealed && !state.grid[n].flagged) revealFlood(n);
     });
-    if (state.over) return;
-    playSound('chord');
   }
 
   function toggleFlag(index) {
     if (state.over) return;
     const cell = state.grid[index];
-    if (cell.revealed) {
-      chord(index);
-      return;
-    }
+    if (cell.revealed) return;
 
     cell.flagged = !cell.flagged;
     state.flagCount += cell.flagged ? 1 : -1;
     updateMineCount();
     renderCell(index);
-    const el = cellEls[index];
-    if (el) {
-      el.classList.add('flagging');
-      window.setTimeout(() => el.classList.remove('flagging'), 240);
-    }
-    playSound('flag');
   }
 
   function reveal(index) {
@@ -602,18 +477,12 @@
     }
 
     revealFlood(index);
-    if (state.over) return;
-    playSound('reveal');
   }
 
   function activate(index) {
     if (state.over) return;
-    if (state.mode === 'flag' && !state.grid[index].revealed) {
-      toggleFlag(index);
-      return;
-    }
-    if (state.mode === 'flag' && state.grid[index].revealed) {
-      chord(index);
+    if (state.mode === 'flag') {
+      if (!state.grid[index].revealed) toggleFlag(index);
       return;
     }
     reveal(index);
@@ -635,21 +504,15 @@
     state.elapsed = 0;
     state.focusIndex = 0;
     state.press = null;
-    clearConfetti();
 
     dom.timer.textContent = '000';
     dom.faceBtn.dataset.state = 'normal';
-    hideResult();
+    setLive('');
     buildBoard();
     renderAll();
-    updateDiffUI();
+    updateMenuState();
     updateMineCount();
-    updatePanelBest();
-    updateRecords();
-    updateStats();
     setMode(state.mode);
-    setFace('normal');
-    updateHint();
   }
 
   function startCurrent() {
@@ -666,211 +529,113 @@
     updateFocusRing();
   }
 
-  function setSoundUI() {
-    const muted = soundOn === false;
-    dom.soundBtn.classList.toggle('is-muted', muted);
-    dom.soundBtn.setAttribute('aria-pressed', String(!muted));
-    dom.soundBtn.setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar sonido');
+  function finishWin() {
+    if (state.over) return;
+    state.over = true;
+    state.won = true;
+    const seconds = state.started
+      ? Math.min(999, Math.floor((Date.now() - state.startedAt) / 1000))
+      : state.elapsed;
+    stopTimer();
+    state.elapsed = seconds;
+
+    state.grid.forEach((cell) => {
+      if (cell.mine && !cell.flagged) cell.flagged = true;
+    });
+    state.flagCount = state.grid.filter((cell) => cell.mine && cell.flagged).length;
+    updateMineCount();
+    renderAll();
+
+    saveBest(seconds);
+    setFace('win');
+    setLive('Ganaste');
   }
 
-  let audioContext = null;
-  let soundOn = storageGet(STORAGE.sound, 'on') !== 'off';
+  function lose(explodedIndex) {
+    if (state.over) return;
+    state.over = true;
+    state.won = false;
+    stopTimer();
 
-  function audio() {
-    if (!soundOn) return null;
-    try {
-      if (!audioContext) {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return null;
-        audioContext = new Ctx();
-      }
-      if (audioContext.state === 'suspended') audioContext.resume();
-      return audioContext;
-    } catch (error) {
-      return null;
-    }
-  }
-
-  function tone(freq, duration, type = 'sine', volume = 0.03, slideTo = null, delay = 0) {
-    const ctx = audio();
-    if (!ctx) return;
-    const start = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, start);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + duration);
-
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + duration + 0.03);
-  }
-
-  function noise(duration = 0.3, volume = 0.08) {
-    const ctx = audio();
-    if (!ctx) return;
-    const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i += 1) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / length);
-    }
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 1400;
-    const gain = ctx.createGain();
-    gain.gain.value = volume;
-    source.connect(filter).connect(gain).connect(ctx.destination);
-    source.start();
-  }
-
-  function playSound(name) {
-    if (!soundOn) return;
-    switch (name) {
-      case 'reveal':
-        tone(520, 0.05, 'square', 0.014);
-        break;
-      case 'flag':
-        tone(220, 0.06, 'square', 0.025);
-        tone(330, 0.05, 'sine', 0.018, null, 0.045);
-        break;
-      case 'chord':
-        tone(600, 0.05, 'sine', 0.028);
-        tone(900, 0.07, 'sine', 0.022, null, 0.05);
-        break;
-      case 'explode':
-        noise(0.45, 0.1);
-        tone(180, 0.5, 'sawtooth', 0.055, 45);
-        break;
-      case 'lose':
-        tone(220, 0.4, 'sawtooth', 0.04, 70);
-        noise(0.3, 0.06);
-        break;
-      case 'win':
-        [523, 659, 784, 1047].forEach((freq, i) => tone(freq, 0.18, 'triangle', 0.032, null, i * 0.09));
-        break;
-      case 'toggle':
-        tone(660, 0.05, 'sine', 0.025);
-        break;
-      default:
-        break;
-    }
-  }
-
-  const confettiCanvas = $('confetti');
-  const confettiCtx = confettiCanvas ? confettiCanvas.getContext('2d') : null;
-  let particles = [];
-  let confettiFrame = null;
-
-  function resizeConfetti() {
-    if (!confettiCanvas || !confettiCtx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    confettiCanvas.width = Math.floor(window.innerWidth * dpr);
-    confettiCanvas.height = Math.floor(window.innerHeight * dpr);
-    confettiCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  function confettiBurst() {
-    if (!confettiCanvas || !confettiCtx) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    resizeConfetti();
-    const colors = ['#5ef2d6', '#ff6fb5', '#ffd166', '#8ecbff', '#ffffff'];
-    const count = 140;
-    particles = Array.from({ length: count }, () => ({
-      x: Math.random() * window.innerWidth,
-      y: -20 - Math.random() * window.innerHeight * 0.45,
-      vx: (Math.random() - 0.5) * 3,
-      vy: 1.4 + Math.random() * 3.4,
-      size: 4 + Math.random() * 7,
-      rotation: Math.random() * Math.PI,
-      spin: (Math.random() - 0.5) * 0.22,
-      color: colors[Math.floor(Math.random() * colors.length)],
-    }));
-
-    if (confettiFrame) cancelAnimationFrame(confettiFrame);
-    const start = performance.now();
-
-    function frame(now) {
-      const elapsed = now - start;
-      if (elapsed > 4200) {
-        confettiCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-        confettiFrame = null;
-        return;
-      }
-
-      confettiCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-      for (const p of particles) {
-        p.vy += 0.018;
-        p.vx *= 0.995;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.rotation += p.spin;
-        if (p.y > window.innerHeight + 40) p.y = -20;
-
-        confettiCtx.save();
-        confettiCtx.translate(p.x, p.y);
-        confettiCtx.rotate(p.rotation);
-        confettiCtx.globalAlpha = Math.max(0, 1 - elapsed / 4200);
-        confettiCtx.fillStyle = p.color;
-        confettiCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
-        confettiCtx.restore();
-      }
-      confettiFrame = requestAnimationFrame(frame);
-    }
-
-    confettiFrame = requestAnimationFrame(frame);
-  }
-
-  function clearConfetti() {
-    if (!confettiCanvas || !confettiCtx) return;
-    if (confettiFrame) cancelAnimationFrame(confettiFrame);
-    confettiFrame = null;
-    particles = [];
-    confettiCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    state.grid[explodedIndex].exploded = true;
+    state.grid.forEach((cell) => {
+      if (cell.mine && !cell.flagged) cell.revealed = true;
+      if (!cell.mine && cell.flagged) cell.wrongFlag = true;
+    });
+    renderAll();
+    setFace('dead');
+    setLive('Perdiste');
   }
 
   function bindEvents() {
-    document.querySelectorAll('.diff-btn').forEach((button) => {
+    dom.gameMenuBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleMenu('game');
+    });
+    dom.helpMenuBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleMenu('help');
+    });
+
+    dom.gameMenu.querySelectorAll('.menu-item[data-diff]').forEach((button) => {
       button.addEventListener('click', () => {
-        const key = button.dataset.diff;
-        if (DIFFICULTIES[key]) startGame(DIFFICULTIES[key], key);
+        closeMenus();
+        startGame(DIFFICULTIES[button.dataset.diff], button.dataset.diff);
       });
     });
 
-    dom.faceBtn.addEventListener('click', startCurrent);
-    dom.newBtn.addEventListener('click', startCurrent);
-    dom.resultBtn.addEventListener('click', startCurrent);
+    dom.menuCustom.addEventListener('click', () => {
+      closeMenus();
+      openCustom();
+    });
+    dom.menuNew.addEventListener('click', () => {
+      closeMenus();
+      startCurrent();
+    });
+    dom.menuBest.addEventListener('click', () => {
+      closeMenus();
+      renderBestList();
+      openDialog(dom.bestDialog);
+    });
+    dom.menuExit.addEventListener('click', () => {
+      closeMenus();
+      window.location.reload();
+    });
+    dom.menuHelp.addEventListener('click', () => {
+      closeMenus();
+      openDialog(dom.helpDialog);
+    });
+    dom.menuAbout.addEventListener('click', () => {
+      closeMenus();
+      openDialog(dom.aboutDialog);
+    });
 
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('.menu')) closeMenus();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeMenus();
+    });
+
+    dom.faceBtn.addEventListener('click', startCurrent);
     dom.modeReveal.addEventListener('click', () => setMode('reveal'));
     dom.modeFlag.addEventListener('click', () => setMode('flag'));
 
-    dom.soundBtn.addEventListener('click', () => {
-      soundOn = !soundOn;
-      storageSet(STORAGE.sound, soundOn ? 'on' : 'off');
-      setSoundUI();
-      if (soundOn) playSound('toggle');
-    });
+    dom.helpClose.addEventListener('click', () => closeDialog(dom.helpDialog));
+    dom.helpClose2.addEventListener('click', () => closeDialog(dom.helpDialog));
+    dom.bestClose.addEventListener('click', () => closeDialog(dom.bestDialog));
+    dom.bestClose2.addEventListener('click', () => closeDialog(dom.bestDialog));
+    dom.customClose.addEventListener('click', () => closeDialog(dom.customDialog));
+    dom.customCancel.addEventListener('click', () => closeDialog(dom.customDialog));
+    dom.aboutClose.addEventListener('click', () => closeDialog(dom.aboutDialog));
+    dom.aboutClose2.addEventListener('click', () => closeDialog(dom.aboutDialog));
 
-    dom.customBtn.addEventListener('click', () => {
-      dom.customError.hidden = true;
-      dom.customForm.reset();
-      dom.customRows.value = 12;
-      dom.customCols.value = 12;
-      dom.customMines.value = 24;
-      if (typeof dom.customDialog.showModal === 'function') dom.customDialog.showModal();
-      else dom.customDialog.setAttribute('open', '');
+    [dom.helpDialog, dom.bestDialog, dom.customDialog, dom.aboutDialog].forEach((dialog) => {
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) closeDialog(dialog);
+      });
     });
-
-    dom.customClose.addEventListener('click', () => dom.customDialog.close());
-    dom.customCancel.addEventListener('click', () => dom.customDialog.close());
 
     dom.customForm.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -895,36 +660,18 @@
         return;
       }
 
-      dom.customDialog.close();
+      closeDialog(dom.customDialog);
       startGame({ rows, cols, mines }, 'custom');
     });
 
-    dom.helpBtn.addEventListener('click', () => dom.helpDialog.showModal());
-    dom.helpBtn2.addEventListener('click', () => dom.helpDialog.showModal());
-    dom.helpClose.addEventListener('click', () => dom.helpDialog.close());
-    dom.helpClose2.addEventListener('click', () => dom.helpDialog.close());
-
-    [dom.helpDialog, dom.customDialog].forEach((dialog) => {
-      dialog.addEventListener('click', (event) => {
-        if (event.target === dialog) dialog.close();
-      });
-    });
-
-    dom.resetRecords.addEventListener('click', () => {
-      storageRemove(STORAGE.bests);
-      updateRecords();
-      updatePanelBest();
-      dom.hint.textContent = 'Récords borrados.';
-    });
-
-    board.addEventListener('pointerdown', (event) => {
+    dom.board.addEventListener('pointerdown', (event) => {
       const target = event.target.closest('.cell');
       if (!target) return;
       if (event.button === 2) return;
 
       const index = Number(target.dataset.index);
       state.focusIndex = index;
-      board.focus({ preventScroll: true });
+      dom.board.focus({ preventScroll: true });
       updateFocusRing();
 
       if (event.pointerType === 'touch') {
@@ -940,16 +687,16 @@
         state.press.timer = window.setTimeout(() => {
           if (!state.press || state.press.index !== index || state.press.moved) return;
           state.press.fired = true;
-          if (state.grid[index].revealed) chord(index);
-          else toggleFlag(index);
+          if (state.grid[index].revealed) return;
+          toggleFlag(index);
           if (navigator.vibrate) navigator.vibrate(12);
-        }, 380);
+        }, LONG_PRESS_MS);
       } else {
         state.press = { index, x: event.clientX, y: event.clientY, moved: false, fired: false, timer: null };
       }
     });
 
-    board.addEventListener('pointermove', (event) => {
+    dom.board.addEventListener('pointermove', (event) => {
       if (!state.press) return;
       const dx = event.clientX - state.press.x;
       const dy = event.clientY - state.press.y;
@@ -959,7 +706,7 @@
       }
     });
 
-    board.addEventListener('pointerup', (event) => {
+    dom.board.addEventListener('pointerup', (event) => {
       if (!state.press) return;
       const press = state.press;
       state.press = null;
@@ -969,12 +716,12 @@
       activate(press.index);
     });
 
-    board.addEventListener('pointercancel', () => {
+    dom.board.addEventListener('pointercancel', () => {
       if (state.press && state.press.timer) window.clearTimeout(state.press.timer);
       state.press = null;
     });
 
-    board.addEventListener('contextmenu', (event) => {
+    dom.board.addEventListener('contextmenu', (event) => {
       const target = event.target.closest('.cell');
       if (!target) return;
       event.preventDefault();
@@ -982,7 +729,7 @@
       toggleFlag(Number(target.dataset.index));
     });
 
-    board.addEventListener('keydown', (event) => {
+    dom.board.addEventListener('keydown', (event) => {
       const keys = {
         ArrowUp: [-1, 0],
         ArrowDown: [1, 0],
@@ -1022,30 +769,35 @@
       }
     });
 
-    board.addEventListener('focus', updateFocusRing);
-  }
-
-  function showCustomError(message) {
-    dom.customError.textContent = message;
-    dom.customError.hidden = false;
+    dom.board.addEventListener('focus', updateFocusRing);
   }
 
   function cacheDom() {
     dom.board = $('board');
+    dom.boardScroll = $('boardScroll');
     dom.faceBtn = $('faceBtn');
-    dom.newBtn = $('newBtn');
     dom.mineCount = $('mineCount');
     dom.timer = $('timer');
-    dom.result = $('result');
-    dom.resultBadge = $('resultBadge');
-    dom.resultTitle = $('resultTitle');
-    dom.resultText = $('resultText');
-    dom.resultBtn = $('resultBtn');
-    dom.hint = $('hint');
+    dom.live = $('live');
     dom.modeReveal = $('modeReveal');
     dom.modeFlag = $('modeFlag');
-    dom.soundBtn = $('soundBtn');
-    dom.customBtn = $('customBtn');
+    dom.gameMenuBtn = $('gameMenuBtn');
+    dom.helpMenuBtn = $('helpMenuBtn');
+    dom.gameMenu = $('gameMenu');
+    dom.helpMenu = $('helpMenu');
+    dom.menuCustom = $('menuCustom');
+    dom.menuNew = $('menuNew');
+    dom.menuBest = $('menuBest');
+    dom.menuExit = $('menuExit');
+    dom.menuHelp = $('menuHelp');
+    dom.menuAbout = $('menuAbout');
+    dom.helpDialog = $('helpDialog');
+    dom.helpClose = $('helpClose');
+    dom.helpClose2 = $('helpClose2');
+    dom.bestDialog = $('bestDialog');
+    dom.bestList = $('bestList');
+    dom.bestClose = $('bestClose');
+    dom.bestClose2 = $('bestClose2');
     dom.customDialog = $('customDialog');
     dom.customForm = $('customForm');
     dom.customRows = $('customRows');
@@ -1054,21 +806,15 @@
     dom.customError = $('customError');
     dom.customClose = $('customClose');
     dom.customCancel = $('customCancel');
-    dom.helpBtn = $('helpBtn');
-    dom.helpBtn2 = $('helpBtn2');
-    dom.helpDialog = $('helpDialog');
-    dom.helpClose = $('helpClose');
-    dom.helpClose2 = $('helpClose2');
-    dom.records = $('records');
-    dom.stats = $('stats');
-    dom.resetRecords = $('resetRecords');
-    dom.panelBest = $('panelBest');
+    dom.aboutDialog = $('aboutDialog');
+    dom.aboutClose = $('aboutClose');
+    dom.aboutClose2 = $('aboutClose2');
   }
 
   function init() {
     cacheDom();
     bindEvents();
-    setSoundUI();
+    setMode('reveal');
     startGame(DIFFICULTIES.easy, 'easy');
   }
 
