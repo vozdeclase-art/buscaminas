@@ -176,6 +176,77 @@
     }
   }
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function makeIcon(className) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', `icon ${className}`);
+    svg.setAttribute('aria-hidden', 'true');
+    return svg;
+  }
+
+  function addPath(svg, d, attributes = {}) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    for (const [key, value] of Object.entries(attributes)) path.setAttribute(key, value);
+    svg.append(path);
+    return path;
+  }
+
+  function addCircle(svg, cx, cy, radius, fill) {
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('cx', String(cx));
+    circle.setAttribute('cy', String(cy));
+    circle.setAttribute('r', String(radius));
+    circle.setAttribute('fill', fill);
+    svg.append(circle);
+    return circle;
+  }
+
+  function makeFlagIcon() {
+    const svg = makeIcon('flag');
+    addPath(svg, 'M6 21V3', {
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+    });
+    addPath(svg, 'M6 4h12l-2.7 4L18 12H6z', { fill: 'currentColor' });
+    return svg;
+  }
+
+  function makeMineIcon() {
+    const svg = makeIcon('mine');
+    const lines = [
+      'M12 8V4',
+      'M7 14H3',
+      'M17 14h4',
+      'M9 10l-4-4',
+      'M15 10l4-4',
+      'M9 18l-4 4',
+      'M15 18l4 4',
+    ];
+    for (const d of lines) {
+      addPath(svg, d, {
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '1.7',
+        'stroke-linecap': 'round',
+      });
+    }
+    addCircle(svg, 12, 14, 5, 'currentColor');
+    addCircle(svg, 10, 12, 1.2, '#fff');
+    return svg;
+  }
+
+  function makeExplosionIcon() {
+    const svg = makeIcon('explosion');
+    addPath(svg, 'M12 3l2.2 5.4L20 11l-5.8 2.6L12 19l-2.2-5.4L4 11l5.8-2.6L12 3z', { fill: 'currentColor' });
+    addCircle(svg, 12, 11, 2, '#000');
+    return svg;
+  }
+
   function buildBoard() {
     dom.board.textContent = '';
     cellEls.length = 0;
@@ -206,21 +277,9 @@
         const inner = document.createElement('span');
         inner.className = 'inner';
 
-        const flag = document.createElement('svg');
-        flag.className = 'icon flag';
-        flag.setAttribute('aria-hidden', 'true');
-        flag.innerHTML = '<use href="#i-flag"></use>';
-
-        const mine = document.createElement('svg');
-        mine.className = 'icon mine';
-        mine.setAttribute('aria-hidden', 'true');
-        mine.innerHTML = '<use href="#i-mine"></use>';
-
-        const explosion = document.createElement('svg');
-        explosion.className = 'icon explosion';
-        explosion.setAttribute('aria-hidden', 'true');
-        explosion.innerHTML = '<use href="#i-explosion"></use>';
-
+        const flag = makeFlagIcon();
+        const mine = makeMineIcon();
+        const explosion = makeExplosionIcon();
         const num = document.createElement('span');
         num.className = 'num';
 
